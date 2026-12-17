@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>Dining Philosophers Simulator | Operating Systems OSSP</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <a href="#main-dashboard" class="skip-link visually-hidden">Skip to simulation dashboard</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <div class="course-tag">Operating Systems &mdash; Open Source Software Project (OSSP)</div>
+        <h1 id="main-dashboard" tabindex="-1">Dining Philosophers Problem Simulator</h1>
+        <p class="subtitle">Real Python Multithreading (<code>Lock</code>, <code>Semaphore</code>, <code>Condition</code>) &bull; Live Strategy Switching &bull; Deadlock &amp; Starvation Monitor</p>
+      </div>
+
+      <div class="header-meta">
+        <div class="attribution-card" aria-label="Student attribution">
+          <div class="attr-row">
+            <span class="attr-label">Student</span>
+            <strong id="header-student-name">RASHI V KENI</strong>
+          </div>
+          <div class="attr-row">
+            <span class="attr-label">SRN</span>
+            <strong id="header-student-srn">02FE25BCS120</strong>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <span id="ws-status" class="conn-badge conn-connecting" role="status" aria-live="polite">
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span id="ws-status-text">Connecting&hellip;</span>
+          </span>
+
+          <button id="theme-toggle" type="button" class="btn btn-ghost theme-toggle-btn" aria-label="Toggle color theme">
+            <span class="theme-icon-light" aria-hidden="true">&#9728;</span>
+            <span class="theme-icon-dark" aria-hidden="true">&#9790;</span>
+            <span class="visually-hidden theme-label-to-dark">Switch to dark theme</span>
+            <span class="visually-hidden theme-label-to-light">Switch to light theme</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="dashboard-main">
+    <div id="polite-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <section id="diagnostic-banner" class="diagnostic-banner hidden" role="alert" aria-live="assertive">
+      <div class="diag-content">
+        <span class="diag-icon" aria-hidden="true">&#9888;</span>
+        <div>
+          <strong id="diag-title">Diagnostic Alert</strong>
+          <p id="diag-message"></p>
+        </div>
+      </div>
+      <div class="diag-actions">
+        <button id="btn-quick-recover" type="button" class="btn btn-primary btn-sm">
+          Switch to Monitor &amp; Recover
+        </button>
+      </div>
+    </section>
+
+    <div class="workspace-grid">
+      <!-- Left: Circular Table & Legend -->
+      <section class="card table-card" aria-labelledby="table-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="table-heading">Live Circular Table</h2>
+            <p class="card-desc">Click or hover any philosopher or fork to inspect locks, neighbors, and wait telemetry</p>
+          </div>
+          <div class="sim-clock-group">
+            <span id="sim-state-pill" class="state-pill state-running">RUNNING</span>
+            <span class="clock-pill">Elapsed: <strong id="sim-elapsed">0.0s</strong></span>
+          </div>
+        </div>
+
+        <div class="stage-toolbar" role="toolbar" aria-label="Table visualization options">
+          <label class="stage-toggle" for="chk-show-order">
+            <input type="checkbox" id="chk-show-order" checked>
+            <span>Show Lock Order</span>
+          </label>
+          <label class="stage-toggle" for="chk-show-wait-arcs">
+            <input type="checkbox" id="chk-show-wait-arcs" checked>
+            <span>Show Contention Flow</span>
+          </label>
+          <button id="btn-clear-selection" type="button" class="btn btn-outline btn-xs hidden">
+            Clear Selection (Esc)
+          </button>
+        </div>
+
+        <div class="svg-stage" id="svg-stage">
+          <div id="stage-hud" class="stage-hud" aria-live="polite">
+            <span class="hud-kicker">Table Inspector</span>
+            <strong id="hud-title">Hover or click a Philosopher / Fork</strong>
+            <span id="hud-detail" class="hud-detail">Select any node to pin its left/right forks and neighbor dependencies.</span>
+          </div>
+
+          <svg id="table-svg" viewBox="0 0 680 550" role="img" aria-labelledby="svg-title svg-desc">
+            <title id="svg-title">Interactive Dining Philosophers Circular Table</title>
+            <desc id="svg-desc">Interactive visualization of philosophers, dinner plates, gliding forks, ownership lines, and lock contention.</desc>
+            <defs>
+              <radialGradient id="table-surface-grad" cx="50%" cy="46%" r="54%">
+                <stop offset="0%" stop-color="var(--table-center)" />
+                <stop offset="72%" stop-color="var(--table-mid)" />
+                <stop offset="100%" stop-color="var(--table-edge)" />
+              </radialGradient>
+              <radialGradient id="hub-grad" cx="50%" cy="45%" r="55%">
+                <stop offset="0%" stop-color="var(--bg-surface)" />
+                <stop offset="100%" stop-color="var(--bg-subtle)" />
+              </radialGradient>
+              <filter id="node-shadow" x="-25%" y="-25%" width="150%" height="150%">
+                <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000000" flood-opacity="0.22" />
+              </filter>
+              <filter id="eating-glow" x="-35%" y="-35%" width="170%" height="170%">
+                <feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#22c55e" flood-opacity="0.55" />
+              </filter>
+              <filter id="danger-glow" x="-35%" y="-35%" width="170%" height="170%">
+                <feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#ef4444" flood-opacity="0.6" />
+              </filter>
+              <marker id="wait-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"></path>
+              </marker>
+            </defs>
+            <g id="svg-table-bg"></g>
+            <g id="svg-deadlock-ring"></g>
+            <g id="svg-neighbor-links"></g>
+            <g id="svg-plates"></g>
+            <g id="svg-ownership-lines"></g>
+            <g id="svg-contention-lines"></g>
+            <g id="svg-forks"></g>
+            <g id="svg-philosophers"></g>
+            <g id="svg-center-hub"></g>
+          </svg>
+        </div>
+
+        <div id="inspector-strip" class="inspector-strip" aria-live="polite">
+          <div class="inspector-empty" id="inspector-empty">
+            Tip: Click any <strong>Philosopher</strong> or <strong>Fork</strong> on the table to inspect live thread state, lock order, and contention metrics.
+          </div>
+          <div class="inspector-grid hidden" id="inspector-grid"></div>
+        </div>
+
+        <ul class="legend-list" aria-label="Visualization legend">
+          <li class="legend-item"><span class="swatch swatch-thinking" aria-hidden="true">&#128173;</span> Thinking</li>
+          <li class="legend-item"><span class="swatch swatch-hungry" aria-hidden="true">&#9203;</span> Hungry (Waiting)</li>
+          <li class="legend-item"><span class="swatch swatch-eating" aria-hidden="true">&#127860;</span> Eating (Holds 2 Forks)</li>
+          <li class="legend-item"><span class="swatch swatch-starved" aria-hidden="true">&#9888;</span> Starved (&ge; threshold)</li>
+          <li class="legend-item"><span class="swatch swatch-fork-owned" aria-hidden="true">&#127860;</span> Held Fork Badge</li>
+          <li class="legend-item"><span class="line-sample line-waiting" aria-hidden="true"></span> Contention / Circular Wait</li>
+        </ul>
+      </section>
+
+      <!-- Right: Controls & Synchronization Mode -->
+      <aside class="controls-column" aria-label="Simulation controls">
+        <section class="card">
+          <div class="card-header">
+            <h2 id="mode-heading">Synchronization Mode</h2>
+            <span class="badge-live">Live Switchable</span>
+          </div>
+
+          <fieldset class="mode-fieldset" aria-labelledby="mode-heading">
+            <legend class="visually-hidden">Select synchronization algorithm</legend>
+            <div class="mode-grid" id="mode-options">
+              <label class="mode-option" for="mode-naive_mutex">
+                <input type="radio" id="mode-naive_mutex" name="sync-mode" value="naive_mutex">
+                <span class="mode-body">
+                  <span class="mode-title">1. Naive Mutex <span class="tag tag-danger">Deadlock-Prone</span></span>
+                  <span class="mode-sub">Left Lock &rarr; Right Lock (Circular wait possible)</span>
+                </span>
+              </label>
+
+              <label class="mode-option" for="mode-resource_hierarchy">
+                <input type="radio" id="mode-resource_hierarchy" name="sync-mode" value="resource_hierarchy">
+                <span class="mode-body">
+                  <span class="mode-title">2. Resource Hierarchy <span class="tag tag-safe">Deadlock-Free</span></span>
+                  <span class="mode-sub">Odd: Left&rarr;Right &bull; Even: Right&rarr;Left</span>
+                </span>
+              </label>
+
+              <label class="mode-option" for="mode-waiter_semaphore">
+                <input type="radio" id="mode-waiter_semaphore" name="sync-mode" value="waiter_semaphore">
+                <span class="mode-body">
+                  <span class="mode-title">3. Waiter Arbitrator <span class="tag tag-safe">Deadlock-Free</span></span>
+                  <span class="mode-sub"><code>Semaphore(N - 1)</code> limits fork competitors</span>
+                </span>
+              </label>
+
+              <label class="mode-option" for="mode-tanenbaum_monitor">
+                <input type="radio" id="mode-tanenbaum_monitor" name="sync-mode" value="tanenbaum_monitor" checked>
+                <span class="mode-body">
+                  <span class="mode-title">4. Tanenbaum Monitor <span class="tag tag-optimal">Deadlock &amp; Starvation Free</span></span>
+                  <span class="mode-sub">Mutex + per-philosopher <code>Condition</code> + FIFO aging</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <p id="mode-theory-note" class="theory-note"></p>
+        </section>
+
+        <section class="card" aria-labelledby="exec-heading">
+          <div class="card-header">
+            <h2 id="exec-heading">Execution &amp; Parameters</h2>
+          </div>
+
+          <div class="action-toolbar">
+            <button id="btn-pause-resume" type="button" class="btn btn-primary">Pause</button>
+            <button id="btn-step" type="button" class="btn btn-secondary">Step (1 Phase)</button>
+            <button id="btn-reset" type="button" class="btn btn-secondary">Reset</button>
+            <button id="btn-force-deadlock" type="button" class="btn btn-danger">Force Deadlock</button>
+          </div>
+
+          <div class="sliders-form">
+            <div class="slider-row">
+              <div class="slider-label-row">
+                <label for="input-n">Philosophers (N)</label>
+                <output id="val-n" for="input-n">5</output>
+              </div>
+              <input id="input-n" type="range" min="3" max="10" step="1" value="5">
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-label-row">
+                <label for="input-think">Think Time</label>
+                <output id="val-think" for="input-think">900 ms</output>
+              </div>
+              <input id="input-think" type="range" min="0" max="3000" step="50" value="900">
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-label-row">
+                <label for="input-eat">Eat Time</label>
+                <output id="val-eat" for="input-eat">800 ms</output>
+              </div>
+              <input id="input-eat" type="range" min="50" max="3000" step="50" value="800">
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-label-row">
+                <label for="input-die">Starvation Threshold (time_to_die)</label>
+                <output id="val-die" for="input-die">4500 ms</output>
+              </div>
+              <input id="input-die" type="range" min="500" max="10000" step="100" value="4500">
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-label-row">
+                <label for="input-speed">Simulation Speed</label>
+                <output id="val-speed" for="input-speed">1.00x</output>
+              </div>
+              <input id="input-speed" type="range" min="0.25" max="4.0" step="0.25" value="1.0">
+            </div>
+          </div>
+
+          <div class="export-bar">
+            <span class="export-label">Export Report (with Name &amp; SRN):</span>
+            <div class="export-buttons">
+              <a id="btn-export-csv" href="/api/export/csv" download="dining_philosophers_report.csv" class="btn btn-outline btn-sm">Download CSV</a>
+              <a id="btn-export-json" href="/api/export/json" download="dining_philosophers_report.json" class="btn btn-outline btn-sm">Download JSON</a>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- KPI Summary Strip -->
+    <section class="kpi-strip" aria-label="Aggregate telemetry metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Meals Served</span>
+        <strong class="kpi-value" id="kpi-total-meals">0</strong>
+        <span class="kpi-sub" id="kpi-throughput">0.00 meals/s</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Avg Wait Time</span>
+        <strong class="kpi-value" id="kpi-avg-wait">0.0 ms</strong>
+        <span class="kpi-sub">Time spent HUNGRY</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Max Wait Time</span>
+        <strong class="kpi-value" id="kpi-max-wait">0.0 ms</strong>
+        <span class="kpi-sub">Worst single wait</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Lock Acquisitions</span>
+        <strong class="kpi-value" id="kpi-locks">0</strong>
+        <span class="kpi-sub" id="kpi-contentions">0 contentions</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Jain's Fairness Index</span>
+        <strong class="kpi-value" id="kpi-fairness">1.000</strong>
+        <span class="kpi-sub" id="kpi-spread">Spread: 0 - 0 meals</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Safety &amp; Alerts</span>
+        <strong class="kpi-value" id="kpi-safety">0 Violations</strong>
+        <span class="kpi-sub" id="kpi-incidents">0 deadlocks &bull; 0 starvations</span>
+      </article>
+    </section>
+
+    <!-- Fairness Chart & Responsive Telemetry Table -->
+    <section class="card" aria-labelledby="chart-heading">
+      <div class="card-header">
+        <h2 id="chart-heading">Meals Eaten &amp; Fairness Distribution</h2>
+      </div>
+      <div id="meals-chart" class="meals-chart" aria-live="off"></div>
+    </section>
+
+    <section class="card table-section" aria-labelledby="philosopher-table-caption">
+      <div class="card-header">
+        <h2 id="philosopher-table-caption">Per-Philosopher Thread Telemetry</h2>
+      </div>
+      <div tabindex="0" role="region" aria-labelledby="philosopher-table-caption" class="table-wrapper">
+        <table class="telemetry-table">
+          <thead>
+            <tr>
+              <th scope="col">Philosopher</th>
+              <th scope="col">State</th>
+              <th scope="col">Meals</th>
+              <th scope="col">Held Forks</th>
+              <th scope="col">Waiting On</th>
+              <th scope="col">Cur Wait</th>
+              <th scope="col">Avg Wait</th>
+              <th scope="col">Max Wait</th>
+              <th scope="col">Locks</th>
+              <th scope="col">Starvations</th>
+            </tr>
+          </thead>
+          <tbody id="philosopher-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p>
+        <strong>Dining Philosophers Problem Simulator</strong> &mdash;
+        Student: <strong id="footer-student-name">RASHI V KENI</strong> &bull;
+        SRN: <strong id="footer-student-srn">02FE25BCS120</strong> &bull;
+        Course: <span id="footer-course">Operating Systems &mdash; Open Source Software Project (OSSP)</span>
+      </p>
+      <p class="footer-links">
+        <a href="/docs" target="_blank" rel="noopener">API Docs (Swagger)</a> &bull;
+        <a href="/api/export/json" download="dining_philosophers_report.json">JSON Report</a> &bull;
+        <a href="/api/export/csv" download="dining_philosophers_report.csv">CSV Report</a>
+      </p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
